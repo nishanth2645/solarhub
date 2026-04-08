@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Solar Emergency Hub</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --solar-gold: #f5a623;
+      --solar-amber: #ff8c00;
+      --safe-green: #00ff88;
+      --danger-red: #ff3355;
+      --info-cyan: #00e5ff;
+      --bg-deep: #020c1b;
+      --bg-panel: rgba(0, 230, 255, 0.04);
+      --border-glow: rgba(0, 229, 255, 0.25);
+      --text-dim: #8899aa;
+      --grid-line: rgba(0,229,255,0.07);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Share Tech Mono', monospace;
+      background: var(--bg-deep);
+      color: #cce8f4;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Radial glow behind header */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -80px; left: 50%;
+      transform: translateX(-50%);
+      width: 700px; height: 400px;
+      background: radial-gradient(ellipse, rgba(245,166,35,0.12) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 32px 20px 60px;
+    }
+
+    /* HEADER */
+    header {
+      text-align: center;
+      margin-bottom: 44px;
+    }
+
+    .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 6px;
+    }
+
+    .sun-icon {
+      width: 48px; height: 48px;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .sun-core {
+      width: 22px; height: 22px;
+      background: radial-gradient(circle, #ffe066, var(--solar-amber));
+      border-radius: 50%;
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%,-50%);
+      box-shadow: 0 0 18px 6px rgba(245,166,35,0.5);
+    }
+    .sun-ray {
+      position: absolute;
+      width: 3px; height: 10px;
+      background: var(--solar-gold);
+      border-radius: 2px;
+      top: 50%; left: 50%;
+      transform-origin: 50% 150%;
+      box-shadow: 0 0 6px var(--solar-amber);
+      animation: spin 12s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .sun-ray:nth-child(2)  { transform: rotate(0deg)   translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(3)  { transform: rotate(45deg)  translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(4)  { transform: rotate(90deg)  translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(5)  { transform: rotate(135deg) translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(6)  { transform: rotate(180deg) translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(7)  { transform: rotate(225deg) translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(8)  { transform: rotate(270deg) translateX(-50%) translateY(-150%); }
+    .sun-ray:nth-child(9)  { transform: rotate(315deg) translateX(-50%) translateY(-150%); }
+
+    h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(1.4rem, 4vw, 2.4rem);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, var(--solar-gold), #ffe066, var(--solar-gold));
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      animation: shimmer 3s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: 200% center; } }
+
+    .subtitle {
+      font-size: 0.78rem;
+      letter-spacing: 0.3em;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      margin-top: 6px;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: rgba(0,255,136,0.08);
+      border: 1px solid rgba(0,255,136,0.25);
+      border-radius: 20px;
+      padding: 4px 14px;
+      font-size: 0.72rem;
+      letter-spacing: 0.2em;
+      color: var(--safe-green);
+      margin-top: 14px;
+    }
+    .live-dot {
+      width: 7px; height: 7px;
+      background: var(--safe-green);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--safe-green);
+      animation: blink 1.2s ease-in-out infinite;
+    }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:0.2;} }
+
+    /* STATUS GRID */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .card {
+      position: relative;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 16px;
+      padding: 22px 16px 18px;
+      text-align: center;
+      overflow: hidden;
+      transition: transform 0.25s, box-shadow 0.25s;
+      animation: fadeUp 0.6s both;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 0 28px rgba(0,229,255,0.15);
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--card-accent, var(--info-cyan)), transparent);
+    }
+
+    .card:nth-child(1) { --card-accent: #00e5ff; animation-delay: 0.05s; }
+    .card:nth-child(2) { --card-accent: #f5a623; animation-delay: 0.10s; }
+    .card:nth-child(3) { --card-accent: #ff6b6b; animation-delay: 0.15s; }
+    .card:nth-child(4) { --card-accent: #00ff88; animation-delay: 0.20s; }
+    .card:nth-child(5) { --card-accent: #a78bfa; animation-delay: 0.25s; }
+    .card:nth-child(6) { --card-accent: #ff3355; animation-delay: 0.30s; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-icon {
+      font-size: 1.8rem;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .card-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+    }
+
+    .card-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1;
+      text-shadow: 0 0 20px currentColor;
+    }
+
+    /* Battery card — mini bar */
+    .battery-bar-wrap {
+      margin-top: 10px;
+      height: 5px;
+      background: rgba(255,255,255,0.08);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .battery-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--info-cyan), var(--safe-green));
+      border-radius: 4px;
+      transition: width 1s ease;
+      box-shadow: 0 0 8px var(--safe-green);
+    }
+
+    /* STATUS colour overrides */
+    .status-safe  { color: var(--safe-green) !important; }
+    .status-warn  { color: var(--solar-amber) !important; animation: pulseWarn 1.5s infinite; }
+    .status-danger{ color: var(--danger-red) !important; animation: pulseDanger 0.8s infinite; }
+
+    @keyframes pulseWarn   { 0%,100%{text-shadow:0 0 12px var(--solar-amber);} 50%{text-shadow:0 0 32px var(--solar-amber);} }
+    @keyframes pulseDanger { 0%,100%{text-shadow:0 0 12px var(--danger-red);}  50%{text-shadow:0 0 32px var(--danger-red);}  }
+
+    /* CHART PANEL */
+    .chart-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 20px;
+      padding: 28px 28px 24px;
+      animation: fadeUp 0.7s 0.35s both;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chart-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--info-cyan);
+    }
+
+    .chart-meta {
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+    }
+
+    canvas#batteryChart {
+      width: 100% !important;
+      height: 240px !important;
+      background: transparent;
+      border-radius: 0;
+    }
+
+    /* FOOTER */
+    footer {
+      text-align: center;
+      margin-top: 40px;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: #334455;
+      text-transform: uppercase;
+    }
+
+    /* Corner decorations */
+    .corner {
+      position: absolute;
+      width: 14px; height: 14px;
+      border-color: var(--card-accent, var(--info-cyan));
+      border-style: solid;
+      opacity: 0.5;
+    }
+    .corner-tl { top: 6px; left: 6px; border-width: 2px 0 0 2px; }
+    .corner-br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo-row">
+      <div class="sun-icon">
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-ray"></div>
+        <div class="sun-core"></div>
+      </div>
+      <h1>Solar Emergency Hub</h1>
+    </div>
+    <p class="subtitle">Real-Time System Monitoring Dashboard</p>
+    <div class="live-badge"><span class="live-dot"></span> LIVE TELEMETRY</div>
+  </header>
+
+  <!-- STATUS CARDS -->
+  <div class="cards-grid">
+
+    <div class="card" id="card-battery">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">🔋</span>
+      <div class="card-label">Battery Level</div>
+      <div class="card-value" id="battery">— %</div>
+      <div class="battery-bar-wrap"><div class="battery-bar-fill" id="batteryBar"></div></div>
+    </div>
+
+    <div class="card" id="card-solar">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">☀️</span>
+      <div class="card-label">Solar Voltage</div>
+      <div class="card-value" id="solar">— V</div>
+    </div>
+
+    <div class="card" id="card-temp">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">🌡️</span>
+      <div class="card-label">Temperature</div>
+      <div class="card-value" id="temperature">— °C</div>
+    </div>
+
+    <div class="card" id="card-flood">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">🌊</span>
+      <div class="card-label">Flood Level</div>
+      <div class="card-value status-safe" id="flood">Safe</div>
+    </div>
+
+    <div class="card" id="card-wifi">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">📶</span>
+      <div class="card-label">WiFi Status</div>
+      <div class="card-value" id="wifi">OFF</div>
+    </div>
+
+    <div class="card" id="card-sos">
+      <span class="corner corner-tl"></span>
+      <span class="corner corner-br"></span>
+      <span class="card-icon">🆘</span>
+      <div class="card-label">SOS Status</div>
+      <div class="card-value status-safe" id="sos">Normal</div>
+    </div>
+
+  </div>
+
+  <!-- CHART PANEL -->
+  <div class="chart-panel">
+    <div class="chart-header">
+      <div class="chart-title">⚡ Battery Trend — Live</div>
+      <div class="chart-meta" id="lastUpdate">Awaiting data...</div>
+    </div>
+    <canvas id="batteryChart"></canvas>
+  </div>
+
+  <footer>Solar Emergency Hub &nbsp;·&nbsp; Powered by Firebase &nbsp;·&nbsp; v2.0</footer>
+</div>
+
+<script>
+  // ── Firebase Config ──────────────────────────────────────────────
+  var firebaseConfig = {
+    apiKey: "AIzaSyDYLDCyBk-_udRRwKah9k0adRClDU7PaJM",
+    databaseURL: "https://solarhub-e9ed9-default-rtdb.asia-southeast1.firebasedatabase.app"
+  };
+  firebase.initializeApp(firebaseConfig);
+  var database = firebase.database();
+
+  // ── Chart Setup ──────────────────────────────────────────────────
+  const ctx = document.getElementById('batteryChart').getContext('2d');
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+  gradient.addColorStop(0,   'rgba(0, 229, 255, 0.25)');
+  gradient.addColorStop(1,   'rgba(0, 229, 255, 0.0)');
+
+  const batteryChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'Battery %',
+        data: [],
+        borderColor: '#00e5ff',
+        borderWidth: 2.5,
+        pointBackgroundColor: '#00e5ff',
+        pointBorderColor: '#020c1b',
+        pointBorderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 7,
+        fill: true,
+        backgroundColor: gradient,
+        tension: 0.4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 600 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0d2035',
+          borderColor: '#00e5ff',
+          borderWidth: 1,
+          titleColor: '#00e5ff',
+          bodyColor: '#cce8f4',
+          callbacks: {
+            label: ctx => ` ${ctx.parsed.y} %`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(0,229,255,0.06)' },
+          ticks: { color: '#445566', font: { family: "'Share Tech Mono'" } }
+        },
+        y: {
+          min: 0, max: 100,
+          grid: { color: 'rgba(0,229,255,0.06)' },
+          ticks: {
+            color: '#445566',
+            font: { family: "'Share Tech Mono'" },
+            callback: v => v + '%'
+          }
+        }
+      }
+    }
+  });
+
+  // ── Helpers ──────────────────────────────────────────────────────
+  function now() {
+    const d = new Date();
+    return d.getHours().toString().padStart(2,'0') + ':' +
+           d.getMinutes().toString().padStart(2,'0') + ':' +
+           d.getSeconds().toString().padStart(2,'0');
+  }
+
+  function applyStatus(el, value, dangerKeywords, warnKeywords) {
+    el.classList.remove('status-safe','status-warn','status-danger');
+    const v = String(value).toLowerCase();
+    if (dangerKeywords.some(k => v.includes(k))) el.classList.add('status-danger');
+    else if (warnKeywords.some(k => v.includes(k))) el.classList.add('status-warn');
+    else el.classList.add('status-safe');
+  }
+
+  // ── Firebase Listener ────────────────────────────────────────────
+  database.ref("emergencyHub").on("value", function(snapshot) {
+    if (!snapshot.exists()) return;
+    const d = snapshot.val();
+
+    // Battery
+    const batPct = parseFloat(d.battery) || 0;
+    document.getElementById("battery").textContent = batPct + " %";
+    document.getElementById("batteryBar").style.width = batPct + "%";
+
+    // Solar
+    document.getElementById("solar").textContent = d.solar + " V";
+
+    // Temperature
+    const tempEl = document.getElementById("temperature");
+    tempEl.textContent = d.temperature + " °C";
+    const t = parseFloat(d.temperature);
+    tempEl.classList.remove('status-safe','status-warn','status-danger');
+    if (t > 60) tempEl.classList.add('status-danger');
+    else if (t > 45) tempEl.classList.add('status-warn');
+    else tempEl.classList.add('status-safe');
+
+    // Flood
+    const floodEl = document.getElementById("flood");
+    floodEl.textContent = d.flood;
+    applyStatus(floodEl, d.flood, ['danger','critical','high'], ['moderate','warn']);
+
+    // WiFi
+    const wifiEl = document.getElementById("wifi");
+    wifiEl.textContent = d.wifi;
+    applyStatus(wifiEl, d.wifi, ['off','disconnected'], ['weak','poor']);
+
+    // SOS
+    const sosEl = document.getElementById("sos");
+    sosEl.textContent = d.sos;
+    applyStatus(sosEl, d.sos, ['alert','sos','emergency'], ['warning']);
+
+    // Chart
+    batteryChart.data.labels.push(now());
+    batteryChart.data.datasets[0].data.push(batPct);
+    if (batteryChart.data.labels.length > 20) {
+      batteryChart.data.labels.shift();
+      batteryChart.data.datasets[0].data.shift();
+    }
+    batteryChart.update();
+
+    document.getElementById("lastUpdate").textContent = "Last update: " + now();
+  });
+</script>
+</body>
+</html>
